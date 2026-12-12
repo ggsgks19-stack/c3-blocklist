@@ -6,10 +6,12 @@ remaining budget up to MAX_ENTRIES with Hagezi Light, deduplicates subdomains
 covered by parent domains, and runs the 32-bit FNV-1a top-1M collision guard.
 """
 from collections import defaultdict
+import io
 import os
 import re
 import sys
 import urllib.request
+import zipfile
 
 FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
@@ -30,10 +32,7 @@ TOP1M_LOCAL_CANDIDATES = [
     'top1m.txt',
     r'G:\AI\adblock_product\top1m.txt',
 ]
-TOP1M_URL = (
-    'https://raw.githubusercontent.com/cloudflare/radar-top-million-domains/'
-    'main/data/top-1000000-domains.csv'
-)
+TOP1M_URL = 'https://s3-us-west-1.amazonaws.com/umbrella-static/top-1m.csv.zip'
 
 
 def fnv32(domain: str) -> int:
@@ -96,17 +95,18 @@ def load_top1m() -> list[str]:
         if os.path.exists(path):
             print(f'top-1M guard: local {path}', file=sys.stderr)
             return [norm(l) for l in open(path, 'r', encoding='utf-8', errors='ignore') if '.' in l]
-    print('downloading Cloudflare top-1M ...', file=sys.stderr)
-    csv = urllib.request.urlopen(TOP1M_URL, timeout=180).read().decode('utf-8', 'ignore')
+    print('downloading Cisco Umbrella top-1M ...', file=sys.stderr)
+    raw = urllib.request.urlopen(TOP1M_URL, timeout=180).read()
     top = []
-    for i, line in enumerate(csv.splitlines()):
-        if i == 0 and ',' in line:
-            continue
-        parts = line.split(',')
-        if parts:
-            d = norm(parts[1] if len(parts) > 1 else parts[0])
-            if '.' in d:
-                top.append(d)
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        name = zf.namelist()[0]
+        with zf.open(name) as f:
+            for line in io.TextIOWrapper(f, encoding='utf-8', errors='ignore'):
+                parts = line.split(',')
+                if parts:
+                    d = norm(parts[1] if len(parts) > 1 else parts[0])
+                    if '.' in d:
+                        top.append(d)
     return top
 
 
