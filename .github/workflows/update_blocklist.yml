@@ -1,0 +1,43 @@
+name: Update blocklist_cn weekly
+
+on:
+  schedule:
+    - cron: "15 20 * * 0"   # Every Sunday 20:15 UTC (Monday 04:15 Beijing)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build slim blocklist_cn.bin
+        run: python3 build_cn.py blocklist_cn.bin
+      - name: Verify B4V1 & size budget
+        run: |
+          python3 -c '
+          import os
+          b = open("blocklist_cn.bin", "rb").read()
+          assert b[:4] == b"B4V1", "bad header"
+          assert (len(b) - 4) % 4 == 0, "bad stride"
+          n = (len(b) - 4) // 4
+          assert 80000 <= n <= 145000, f"unexpected count {n}"
+          assert len(b) <= 580004, f"too big: {len(b)}"
+          print(f"OK: {n} domains, {len(b)} bytes")
+          '
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet blocklist_cn.bin; then
+            echo "No blocklist changes"
+            exit 0
+          fi
+          git add blocklist_cn.bin
+          git commit -m "chore: weekly blocklist_cn update ($(date -u +%F))"
+          git push
