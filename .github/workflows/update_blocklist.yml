@@ -41,3 +41,4 @@ jobs:
           git add blocklist_cn.bin
           git commit -m "chore: weekly blocklist_cn update ($(date -u +%F))"
           git push
+          curl -sf "https://purge.jsdelivr.net/gh/ggsgks19-stack/c3-blocklist@main/blocklist_cn.bin" || true
